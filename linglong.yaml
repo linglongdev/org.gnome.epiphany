@@ -1,0 +1,69 @@
+version: "1"
+
+package:
+  id: org.gnome.epiphany
+  name: Epiphany
+  version: 0.7.0.0
+  kind: app
+  description: |
+    Epiphany is a multi-platform clone of Boulder Dash.
+    In this game, the player must collect all the valuable minerals
+    scattered in each level, while avoiding being hit by a falling
+    boulder or, worse, by a bomb.
+
+command:
+  - /opt/apps/org.gnome.epiphany/files/games/epiphany-game
+
+base: org.deepin.base/25.2.2
+
+sources:
+  - kind: archive
+    url: https://share.cicd.getdeepin.org/ziggy-pool/linyaps-apps-packaging-CI/25M8.top500-init.stage-1.sysRepo/epiphany_0.7.0+0.orig.tar.xz
+    digest: ef08b3895ff8977c117973dbfa090ad5fc805e5ecbaab5c4be6cef221ecd0f1a
+    name: epiphany
+  - kind: archive
+    url: https://share.cicd.getdeepin.org/ziggy-pool/linyaps-apps-packaging-CI/25M8.top500-init.stage-1.sysRepo/epiphany_0.7.0+0-7.debian.tar.xz
+    digest: 6e32395e01d672fcf9f5349eeec1309a2722b4a0f29dc8c70342ef8723a3d363
+    name: debian
+
+build: |
+  set -e
+  cd /project/linglong/sources/epiphany/epiphany-0.7.0+0
+
+  # Apply debian patches (tinyxml is not bundled in the orig tarball, so it
+  # must be built against the shared libtinyxml library)
+  for p in $(cat /project/linglong/sources/debian/debian/patches/series); do
+    patch -p1 -N -r /dev/null < /project/linglong/sources/debian/debian/patches/$p || true
+  done
+
+  # Patch modified configure.in/Makefile.am, so regenerate build system
+  autoreconf -fiv
+
+  # Use the debian install layout (binary in games/) to match the desktop file
+  ./configure --prefix=${PREFIX} --bindir=${PREFIX}/games
+  make -j$(nproc)
+  make install
+
+  # Install the desktop file and icon
+  install -d ${PREFIX}/share/applications
+  install -d ${PREFIX}/share/pixmaps
+  install -m 644 /project/linglong/sources/debian/debian/epiphany-game.desktop ${PREFIX}/share/applications/org.gnome.epiphany.desktop
+  install -m 644 /project/linglong/sources/debian/debian/epiphany-game.xpm ${PREFIX}/share/pixmaps/epiphany-game.xpm
+
+  sed -i 's|^Exec=.*|Exec=/opt/apps/org.gnome.epiphany/files/games/epiphany-game|' ${PREFIX}/share/applications/org.gnome.epiphany.desktop
+  sed -i 's|^Icon=.*|Icon=/opt/apps/org.gnome.epiphany/files/share/pixmaps/epiphany-game.xpm|' ${PREFIX}/share/applications/org.gnome.epiphany.desktop
+
+buildext:
+  apt:
+    build_depends:
+      - build-essential
+      - automake
+      - autoconf
+      - pkg-config
+      - libsdl1.2-dev
+      - libsdl-mixer1.2-dev
+      - libtinyxml-dev
+    depends:
+      - libsdl1.2debian
+      - libsdl-mixer1.2
+      - libtinyxml2.6.2v5
